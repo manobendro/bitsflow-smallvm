@@ -2,9 +2,15 @@
 
 # The MicroBlocks repository has moved! #
 
+**This copy of the respository is not up to date and is read-only.**
+
 Its new home is [here](https://codeberg.org/MicroBlocks/smallvm).
 
-**This copy of the respository is not current and read-only.**
+<br><br><br><br>
+
+---
+
+# OLD README #
 
 ## MicroBlocks Website ##
 
