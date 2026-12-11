@@ -1047,6 +1047,25 @@ void hardwareInit() {
 		1, 1, 1, 0, 0, 0, 0, 0, 0, 0,
 		0, 0, 0, 0, 0, 0, 0};
 
+#elif defined(BITSFLOW)
+	#define BOARD_TYPE "BitsFlow"
+	#define DIGITAL_PINS 49
+	#define ANALOG_PINS 20
+	#define TOTAL_PINS 49
+	static const int analogPin[] = {};
+	#define PIN_LED -1 // uses 5x5 NeoPixel display on GPIO 1
+	#define PIN_BUTTON_A 41
+	#define PIN_BUTTON_B 42
+	#define DEFAULT_TONE_PIN 15
+	// Raw ESP32-S3 GPIO numbering.
+	// Reserved: 19-20 (USB), 22-37 (flash & octal PSRAM).
+	static const char reservedPin[TOTAL_PINS] = {
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+		1, 0, 1, 1, 1, 1, 1, 1, 1, 1,
+		1, 1, 1, 1, 1, 1, 1, 1, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0};
+
 #elif defined(ESP32_S3)
 	#define BOARD_TYPE "ESP32-S3"
 	#define DIGITAL_PINS 49

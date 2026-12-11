@@ -972,6 +972,10 @@ static uint8_t esp_now_group = 255; // 255 is wildcard; receives messages from a
 	esp_now_send_buffers++;
 }
 
+#if defined(BITSFLOW)
+	extern void bitsflowRadioOnEspNowRecv(const uint8_t *mac_addr, const uint8_t *data, int len);
+#endif
+
 // ESP Now receive callback
 
 #if defined(ARDUINO_ARCH_ESP32)
@@ -979,8 +983,13 @@ static uint8_t esp_now_group = 255; // 255 is wildcard; receives messages from a
 #else
 	void espNow_receivedData(uint8_t* mac_addr, uint8_t* data, uint8_t length) {
 #endif
+	if ((length < ESP_NOW_HEADER_LEN) || (data[0] != ESP_NOW_HEADER)) { // not a MicroBlocks netPrims message
+		#if defined(BITSFLOW)
+			if (length > 0) bitsflowRadioOnEspNowRecv(mac_addr, data, length);
+		#endif
+		return;
+	}
 	if (esp_now_msg_bytecount > 0) return; // already have a message
-	if (data[0] != ESP_NOW_HEADER) return; // not a MicroBlocks message
 	if ((data[1] != esp_now_group) && (esp_now_group < 255)) return; // group mismatch and not wildcard group
 
 	// receive the message

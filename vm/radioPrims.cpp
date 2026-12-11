@@ -482,7 +482,382 @@ static OBJ primDeviceID(int argCount, OBJ *args) {
 	return newStringFromBytes(s, 8);
 }
 
-#else // not nrf51 or nrf52
+#elif defined(BITSFLOW) && defined(ARDUINO_ARCH_ESP32)
+
+// Micro:bit-style radio over ESP-NOW for BitsFlow (ESP32-S3)
+// Wire frame: [RADIO_ESPNOW_MAGIC (0xB5), group (0-255), 32-byte MakeCode packet]
+// Also accepts raw ESP-NOW string frames (e.g. from BitsFlow MicroPython radio.send()).
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+
+#define PACKET_SIZE 32
+#define MAX_PACKETS 4 // must be a power of 2
+#define RADIO_ESPNOW_MAGIC 0xB5
+#define RADIO_ESPNOW_HDR_LEN 2
+
+static uint8_t receiveBuffer[MAX_PACKETS * PACKET_SIZE];
+static uint8_t radioBroadcastAddr[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+static uint8_t radioInitialized = false;
+static uint8_t radioGroup = 0;
+static int radioChannel = 7; // default micro:bit channel (maps to WiFi channel 7)
+static volatile uint8_t receivedPacketCount = 0;
+static volatile uint8_t packetIndex = 0;
+static portMUX_TYPE radioMux = portMUX_INITIALIZER_UNLOCKED;
+
+static uint32 deviceID() {
+	// Return lower 32 bits of the ESP32-S3 eFuse MAC as a unique board ID.
+	return (uint32)(ESP.getEfuseMac() & 0xFFFFFFFFULL);
+}
+
+static int mapRadioChannelToWiFi(int channel) {
+	if ((channel >= 1) && (channel <= 13)) return channel;
+	if (channel < 0) channel = 0;
+	return (channel % 13) + 1;
+}
+
+static void pushRadioPacket(const uint8_t *packet) {
+	portENTER_CRITICAL(&radioMux);
+	if (receivedPacketCount < MAX_PACKETS) {
+		memcpy(&receiveBuffer[packetIndex * PACKET_SIZE], packet, PACKET_SIZE);
+		packetIndex = (packetIndex + 1) & (MAX_PACKETS - 1);
+		receivedPacketCount++;
+		radioSignalStrength = -50; // IDF 4.4 esp_now_recv_cb_t does not expose rx_ctrl->rssi
+	}
+	portEXIT_CRITICAL(&radioMux);
+}
+
+void bitsflowRadioOnEspNowRecv(const uint8_t *mac_addr, const uint8_t *data, int len) {
+	if (!radioInitialized || (data == NULL) || (len <= 0)) return;
+
+	if ((len >= RADIO_ESPNOW_HDR_LEN + 1) && (data[0] == RADIO_ESPNOW_MAGIC)) {
+		// MicroBlocks radio frame: check group match
+		if (data[1] != radioGroup) return;
+		uint8_t packet[PACKET_SIZE];
+		memset(packet, 0, sizeof(packet));
+		int copyLen = len - RADIO_ESPNOW_HDR_LEN;
+		if (copyLen > PACKET_SIZE) copyLen = PACKET_SIZE;
+		memcpy(packet, data + RADIO_ESPNOW_HDR_LEN, copyLen);
+		pushRadioPacket(packet);
+		return;
+	}
+
+	// Ignore MicroBlocks netPrims ESP-NOW frames (header 0x22)
+	if ((len >= 2) && (data[0] == 0x22)) return;
+
+	// Interop: raw ESP-NOW string payload (e.g. BitsFlow MicroPython radio.send())
+	int strLen = len;
+	if (strLen > 18) strLen = 18;
+	uint8_t packet[PACKET_SIZE];
+	memset(packet, 0, sizeof(packet));
+	packet[0] = 13 + strLen;
+	packet[1] = 1; // protocol
+	packet[2] = radioGroup;
+	packet[3] = 1; // version
+	packet[4] = MAKECODE_PACKET_STRING;
+	uint32 ts = millisecs();
+	packet[5] = ts & 255;
+	packet[6] = (ts >> 8) & 255;
+	packet[7] = (ts >> 16) & 255;
+	packet[8] = (ts >> 24) & 255;
+	if (mac_addr != NULL) {
+		packet[9] = mac_addr[5];
+		packet[10] = mac_addr[4];
+		packet[11] = mac_addr[3];
+		packet[12] = mac_addr[2];
+	}
+	packet[13] = strLen;
+	memcpy(&packet[14], data, strLen);
+	pushRadioPacket(packet);
+}
+
+static void addBroadcastPeer(int wifiChan) {
+	esp_now_del_peer(radioBroadcastAddr);
+	esp_now_peer_info_t peerInfo;
+	memset(&peerInfo, 0, sizeof(peerInfo));
+	memcpy(peerInfo.peer_addr, radioBroadcastAddr, 6);
+	peerInfo.ifidx = (WIFI_AP == WiFi.getMode()) ? WIFI_IF_AP : WIFI_IF_STA;
+	peerInfo.channel = (WL_CONNECTED == WiFi.status()) ? 0 : wifiChan;
+	peerInfo.encrypt = false;
+	esp_now_add_peer(&peerInfo);
+}
+
+static void initializeRadio() {
+	if (radioInitialized) return;
+
+	if (WiFi.status() != WL_CONNECTED) {
+		WiFi.mode(WIFI_STA);
+		WiFi.disconnect();
+	}
+
+	int wifiChan = (WL_CONNECTED == WiFi.status()) ? WiFi.channel() : mapRadioChannelToWiFi(radioChannel);
+	if (WL_CONNECTED != WiFi.status()) {
+		esp_wifi_set_channel(wifiChan, WIFI_SECOND_CHAN_NONE);
+	}
+
+	esp_err_t err = esp_now_init();
+	if ((err != ESP_OK) && (err != ESP_ERR_ESPNOW_EXIST)) {
+		outputString("Failed to initialize ESP-NOW for radio");
+		return;
+	}
+
+	addBroadcastPeer(wifiChan);
+	esp_now_register_recv_cb(bitsflowRadioOnEspNowRecv);
+
+	portENTER_CRITICAL(&radioMux);
+	receivedPacketCount = 0;
+	packetIndex = 0;
+	portEXIT_CRITICAL(&radioMux);
+
+	radioInitialized = true;
+}
+
+static void disableRadio() {
+	if (!radioInitialized) return;
+	radioInitialized = false;
+	portENTER_CRITICAL(&radioMux);
+	receivedPacketCount = 0;
+	packetIndex = 0;
+	portEXIT_CRITICAL(&radioMux);
+}
+
+static void setGroup(int groupID) {
+	if ((groupID < 0) || (groupID > 255)) return;
+	if (!radioInitialized) initializeRadio();
+	radioGroup = (uint8_t) groupID;
+}
+
+static void setPower(int level) {
+	// Map micro:bit power level (0-7) to ESP32 TX power (in 0.25 dBm units: 8..80 = 2..20 dBm)
+	const int8_t powerLevels[8] = {8, 16, 28, 40, 52, 60, 72, 80};
+	if ((level < 0) || (level > 7)) return;
+	if (!radioInitialized) initializeRadio();
+	esp_wifi_set_max_tx_power(powerLevels[level]);
+}
+
+static void setChannel(int channel) {
+	if ((channel < 0) || (channel > 83)) return;
+	radioChannel = channel;
+	if (!radioInitialized) initializeRadio();
+	if (WL_CONNECTED == WiFi.status()) return; // follow connected AP channel
+
+	int wifiChan = mapRadioChannelToWiFi(channel);
+	esp_wifi_set_channel(wifiChan, WIFI_SECOND_CHAN_NONE);
+	addBroadcastPeer(wifiChan);
+}
+
+static int receivePacket(uint8_t *packet) {
+	if (!radioInitialized) initializeRadio();
+	int gotPacket = false;
+	portENTER_CRITICAL(&radioMux);
+	if (receivedPacketCount > 0) {
+		int readIndex = (packetIndex - receivedPacketCount) & (MAX_PACKETS - 1);
+		memcpy(packet, &receiveBuffer[readIndex * PACKET_SIZE], PACKET_SIZE);
+		receivedPacketCount--;
+		gotPacket = true;
+	}
+	portEXIT_CRITICAL(&radioMux);
+	return gotPacket;
+}
+
+static void sendPacket(uint8_t *packet) {
+	if (packet == NULL) return;
+	if (!radioInitialized) initializeRadio();
+
+	uint8_t frame[RADIO_ESPNOW_HDR_LEN + PACKET_SIZE];
+	frame[0] = RADIO_ESPNOW_MAGIC;
+	frame[1] = radioGroup;
+	memcpy(frame + RADIO_ESPNOW_HDR_LEN, packet, PACKET_SIZE);
+
+	esp_now_send(radioBroadcastAddr, frame, sizeof(frame));
+}
+
+static int receiveMakeCodeMessage() {
+	uint8_t packet[PACKET_SIZE];
+	if (!radioInitialized) initializeRadio();
+	if (!receivePacket(packet)) return false;
+
+	int len = packet[0];
+	if ((len < 12) || (1 != packet[1]) || (1 != packet[3])) return false;
+
+	receivedInteger = 0;
+	receivedString[0] = '\0';
+	char *src = NULL;
+	int maxStringLen = 19;
+	int stringLength = 0;
+	double dbl;
+
+	receivedMessageType = packet[4];
+	receivedMessageSenderID = (packet[12] << 24) | (packet[11] << 16) | (packet[10] << 8) | packet[9];
+
+	if (MAKECODE_PACKET_INTEGER == receivedMessageType) {
+		receivedInteger = (packet[16] << 24) | (packet[15] << 16) | (packet[14] << 8) | packet[13];
+	} else if (MAKECODE_PACKET_PAIR == receivedMessageType) {
+		receivedInteger = (packet[16] << 24) | (packet[15] << 16) | (packet[14] << 8) | packet[13];
+		stringLength = packet[17];
+		src = (char *) &packet[18];
+		maxStringLen = 32 - 18;
+	} else if (MAKECODE_PACKET_STRING == receivedMessageType) {
+		stringLength = packet[13];
+		src = (char *) &packet[14];
+		maxStringLen = 32 - 14;
+	} else if (MAKECODE_PACKET_DOUBLE == receivedMessageType) {
+		memcpy(&dbl, &packet[13], sizeof(dbl));
+		receivedInteger = (int) rint(dbl);
+	} else if (MAKECODE_PACKET_DOUBLE_PAIR == receivedMessageType) {
+		memcpy(&dbl, &packet[13], sizeof(dbl));
+		receivedInteger = (int) rint(dbl);
+		stringLength = packet[21];
+		src = (char *) &packet[22];
+		maxStringLen = 32 - 22;
+	}
+
+	if (stringLength > maxStringLen) stringLength = maxStringLen;
+	if (stringLength > 19) stringLength = 19;
+	for (int i = 0; i < stringLength; i++) receivedString[i] = *src++;
+	receivedString[stringLength] = '\0';
+
+	return true;
+}
+
+static void initMakeCodePacket(uint8_t *packet, int makeCodePacketType, int packetLength) {
+	memset(packet, 0, PACKET_SIZE);
+	uint32 timestamp = millisecs();
+	uint32 id = deviceID();
+
+	packet[0] = packetLength;
+	packet[1] = 1; // protocol
+	packet[2] = radioGroup;
+	packet[3] = 1; // version
+	packet[4] = makeCodePacketType;
+
+	packet[5] = timestamp & 255;
+	packet[6] = (timestamp >> 8) & 255;
+	packet[7] = (timestamp >> 16) & 255;
+	packet[8] = (timestamp >> 24) & 255;
+
+	packet[9] = id & 255;
+	packet[10] = (id >> 8) & 255;
+	packet[11] = (id >> 16) & 255;
+	packet[12] = (id >> 24) & 255;
+}
+
+void resetRadio() {
+	if (!radioInitialized) return;
+	setChannel(7);
+	setGroup(0);
+	setPower(6);
+}
+
+static OBJ primDisableRadio(int argCount, OBJ *args) {
+	disableRadio();
+	return falseObj;
+}
+
+static OBJ primMessageReceived(int argCount, OBJ *args) {
+	return receiveMakeCodeMessage() ? trueObj : falseObj;
+}
+
+static OBJ primPacketReceive(int argCount, OBJ *args) {
+	if ((argCount > 0) && IS_TYPE(args[0], ListType) && (obj2int(FIELD(args[0], 0)) >= 32)) {
+		OBJ arg0 = args[0];
+		uint8_t packet[PACKET_SIZE];
+		if (!receivePacket(packet)) return falseObj;
+		int packetLen = packet[0];
+		for (int i = 0; i < 32; i++) {
+			FIELD(arg0, i + 1) = (i <= packetLen) ? int2obj(packet[i]) : int2obj(0);
+		}
+		receivedMessageSenderID = (packet[12] << 24) | (packet[11] << 16) | (packet[10] << 8) | packet[9];
+		return trueObj;
+	}
+	return falseObj;
+}
+
+static OBJ primPacketSend(int argCount, OBJ *args) {
+	if ((argCount > 0) && IS_TYPE(args[0], ListType) && (obj2int(FIELD(args[0], 0)) >= 32)) {
+		OBJ arg0 = args[0];
+		uint8_t packet[PACKET_SIZE];
+		for (int i = 0; i < 32; i++) {
+			OBJ item = FIELD(arg0, i + 1);
+			packet[i] = isInt(item) ? obj2int(item) : 0;
+		}
+		sendPacket(packet);
+	}
+	return falseObj;
+}
+
+static OBJ primSendMakeCodeInteger(int argCount, OBJ *args) {
+	if ((argCount > 0) && isInt(args[0])) {
+		int n = obj2int(args[0]);
+		uint8_t packet[PACKET_SIZE];
+		initMakeCodePacket(packet, MAKECODE_PACKET_INTEGER, 16);
+		packet[13] = n & 255;
+		packet[14] = (n >> 8) & 255;
+		packet[15] = (n >> 16) & 255;
+		packet[16] = (n >> 24) & 255;
+		sendPacket(packet);
+	}
+	return falseObj;
+}
+
+static OBJ primSendMakeCodePair(int argCount, OBJ *args) {
+	if ((argCount > 1) && IS_TYPE(args[0], StringType) && isInt(args[1])) {
+		char *s = obj2str(args[0]);
+		int n = obj2int(args[1]);
+		int len = strlen(s);
+		if (len > 14) len = 14;
+		uint8_t packet[PACKET_SIZE];
+		initMakeCodePacket(packet, MAKECODE_PACKET_PAIR, 17 + len);
+		packet[13] = n & 255;
+		packet[14] = (n >> 8) & 255;
+		packet[15] = (n >> 16) & 255;
+		packet[16] = (n >> 24) & 255;
+		packet[17] = len;
+		for (int i = 0; i < len; i++) packet[18 + i] = s[i];
+		sendPacket(packet);
+	}
+	return falseObj;
+}
+
+static OBJ primSendMakeCodeString(int argCount, OBJ *args) {
+	if ((argCount > 0) && IS_TYPE(args[0], StringType)) {
+		char *s = obj2str(args[0]);
+		int len = strlen(s);
+		if (len > 18) len = 18;
+		uint8_t packet[PACKET_SIZE];
+		initMakeCodePacket(packet, MAKECODE_PACKET_STRING, 13 + len);
+		packet[13] = len;
+		for (int i = 0; i < len; i++) packet[14 + i] = s[i];
+		sendPacket(packet);
+	}
+	return falseObj;
+}
+
+static OBJ primSetChannel(int argCount, OBJ *args) {
+	if ((argCount > 0) && isInt(args[0])) setChannel(obj2int(args[0]));
+	return falseObj;
+}
+
+static OBJ primSetGroup(int argCount, OBJ *args) {
+	if ((argCount > 0) && isInt(args[0])) setGroup(obj2int(args[0]));
+	return falseObj;
+}
+
+static OBJ primSetPower(int argCount, OBJ *args) {
+	if ((argCount > 0) && isInt(args[0])) setPower(obj2int(args[0]));
+	return falseObj;
+}
+
+static OBJ primDeviceID(int argCount, OBJ *args) {
+	char s[10];
+	sprintf(s, "%08x", deviceID());
+	return newStringFromBytes(s, 8);
+}
+
+#else // not nrf51, nrf52, or BITSFLOW
 
 // stubs
 
@@ -506,13 +881,17 @@ static OBJ primDeviceID(int argCount, OBJ *args) { return falseObj; }
 // Additional Primitives
 
 static OBJ primReceivedInteger(int argCount, OBJ *args) {
-	if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#if !defined(BITSFLOW)
+		if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#endif
 
 	return int2obj(receivedInteger);
 }
 
 static OBJ primReceivedMessageType(int argCount, OBJ *args) {
-	if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#if !defined(BITSFLOW)
+		if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#endif
 
 	const char *s = "other";
 	if (-1 == receivedMessageType) s = "none";
@@ -526,7 +905,9 @@ static OBJ primReceivedMessageType(int argCount, OBJ *args) {
 }
 
 static OBJ primReceivedString(int argCount, OBJ *args) {
-	if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#if !defined(BITSFLOW)
+		if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#endif
 
 	return newStringFromBytes(receivedString, strlen(receivedString));
 }
@@ -535,12 +916,16 @@ static OBJ primSignalStrength(int argCount, OBJ *args) {
 	// Return the signal strength (RSSI) of the most recently received packet.
 	// Values are negative, with higher values for stronger signals.
 
-	if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#if !defined(BITSFLOW)
+		if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#endif
 	return int2obj(radioSignalStrength);
 }
 
 static OBJ primMessageSenderID(int argCount, OBJ *args) {
-	if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#if !defined(BITSFLOW)
+		if (BLE_connected_to_IDE) return fail(cannotUseWithBLE);
+	#endif
 
 	char s[10];
 	sprintf(s, "%08x", receivedMessageSenderID);

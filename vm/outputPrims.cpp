@@ -752,6 +752,8 @@ static OBJ primLightLevel(int argCount, OBJ *args) {
 		lightLevel = analogRead(39) * 1000 / 4095; // output range 0-1000
 	#elif defined(SPRINGBOT)
 		lightLevel = analogRead(7) * 1000 / 4095; // output range 0-1000
+	#elif defined(BITSFLOW)
+		lightLevel = analogRead(2) * 1000 / 4095; // ALS-PT19 on GPIO 2, output range 0-1000
 	#elif defined(DUELink)
 		int lightPin =
 			(DUE_HAS_EDGE_CONNECTOR) ?
@@ -1046,6 +1048,8 @@ static void initNeoPixelPin(int pinNum) { // ESP32
 			pinNum = 13; // internal NeoPixel pin
 		#elif defined(SPRINGBOT)
 			pinNum = 39; // internal NeoPixel pin
+		#elif defined(BITSFLOW)
+			pinNum = 1; // 5x5 WS2812 matrix on GPIO 1
 		#elif defined(ESP32_S3)
 			pinNum = 48; // ESP32-S3-DevKitC-1 internal NeoPixel pin
 		#elif defined(ESP32_C3)
@@ -1159,6 +1163,8 @@ static void initNeoPixelPin(int pinNum) { // ESP32
 			pinNum = 13; // internal NeoPixel pin
 		#elif defined(SPRINGBOT)
 			pinNum = 39; // internal NeoPixel pin
+		#elif defined(BITSFLOW)
+			pinNum = 1; // 5x5 WS2812 matrix on GPIO 1
 		#elif defined(ESP32_S3)
 			pinNum = 48; // ESP32-S3-DevKitC-1 internal NeoPixel pin
 		#elif defined(ESP32_C3)
@@ -1428,7 +1434,7 @@ void turnOffInternalNeoPixels() {
 		count = 35;
 	#elif defined(KIDS_BITS)
 		if (isCodingBox) count = 12;
-	#elif defined(M5Atom_Matrix) || defined(ARDUINO_Mbits) || defined(STEAMaker)
+	#elif defined(M5Atom_Matrix) || defined(ARDUINO_Mbits) || defined(STEAMaker) || defined(BITSFLOW)
 		count = 25;
 		// sending neopixel data twice on the Atom Matrix eliminates green pixel at startup
 		for (int i = 0; i < count; i++) sendNeoPixelData(0);
@@ -1449,7 +1455,7 @@ void turnOffInternalNeoPixels() {
 
 // Simulate the micro:bit 5x5 LED display on 5x5 NeoPixel display
 
-#if defined(M5Atom_Matrix) || defined(ARDUINO_Mbits) || defined(STEAMaker)
+#if defined(M5Atom_Matrix) || defined(ARDUINO_Mbits) || defined(STEAMaker) || defined(BITSFLOW)
 
 	static void updateNeoPixelDisplay() {
 		int oldPinMask = neoPixelPinMask;
@@ -1457,6 +1463,8 @@ void turnOffInternalNeoPixels() {
 		initNeoPixelPin(27); // use internal NeoPixels
 #elif defined(ARDUINO_Mbits) || defined(STEAMaker)
 		initNeoPixelPin(13); // use internal NeoPixels
+#elif defined(BITSFLOW)
+		initNeoPixelPin(1); // use internal 5x5 WS2812 matrix on GPIO 1
 #endif
 		delay(1); // make sure NeoPixels are latched and ready for new data
 

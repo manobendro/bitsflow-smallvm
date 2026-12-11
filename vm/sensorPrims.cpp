@@ -71,6 +71,9 @@
 #elif defined(SPRINGBOT)
 	#define PIN_WIRE_SCL 4
 	#define PIN_WIRE_SDA 5
+#elif defined(BITSFLOW)
+	#define PIN_WIRE_SCL 4
+	#define PIN_WIRE_SDA 5
 #elif !defined(PIN_WIRE_SCL)
 	#if defined(PIN_WIRE0_SCL)
 		#define PIN_WIRE_SCL PIN_WIRE0_SCL
@@ -1890,11 +1893,15 @@ static int readTemperature() {
 }
 // Support Springbot END
 
-#elif defined(DATABOT_V3)
+#elif defined(DATABOT_V3) || defined(BITSFLOW)
 
 #include "bmi270config.h" // 8k proprietary configuration file
 
-#define BMI270_ADDR				0x68
+#if defined(BITSFLOW)
+	#define BMI270_ADDR			0x69
+#else
+	#define BMI270_ADDR			0x68
+#endif
 
 #define BMI270_DATA				0x0C	// sensor data start: acc xyz (6B) + gyro xyz (6B)
 #define BMI270_INTERNAL_STATUS	0x21	// bits3:0 message (0x01 = init_ok)
@@ -1968,9 +1975,16 @@ static int readAcceleration(int registerID) {
 	int val = 0;
 
 	bmi270ReadData();
-	if (1 == registerID) val = (int16_t)((bmi270data[1] << 8) | bmi270data[0]); // x-axis
-	if (3 == registerID) val = -(int16_t)((bmi270data[3] << 8) | bmi270data[2]); // y-axis
-	if (5 == registerID) val = (int16_t)((bmi270data[5] << 8) | bmi270data[4]); // z-axis
+	#if defined(BITSFLOW)
+		// Matches BitsFlow coordinate transform (SIMPLE_CARTESIAN, UPSIDE_DOWN, ROTATED_0)
+		if (1 == registerID) val = (int16_t)((bmi270data[3] << 8) | bmi270data[2]); // x-axis
+		if (3 == registerID) val = -(int16_t)((bmi270data[1] << 8) | bmi270data[0]); // y-axis
+		if (5 == registerID) val = (int16_t)((bmi270data[5] << 8) | bmi270data[4]); // z-axis
+	#else
+		if (1 == registerID) val = (int16_t)((bmi270data[1] << 8) | bmi270data[0]); // x-axis
+		if (3 == registerID) val = -(int16_t)((bmi270data[3] << 8) | bmi270data[2]); // y-axis
+		if (5 == registerID) val = (int16_t)((bmi270data[5] << 8) | bmi270data[4]); // z-axis
+	#endif
 
 	return (100 * val) >> 14;
 }
@@ -1988,7 +2002,11 @@ static void setAccelRange(int range) {
 static int readTemperature() {
 	if (!accelStarted) bmi270Init();
 	int16_t rawTemp = (readI2CReg(BMI270_ADDR, 0x23) << 8) | readI2CReg(BMI270_ADDR, 0x22);
-	return (rawTemp >> 9) + 23 - 13; // -13 adjusts for self-heating in databot case
+	#if defined(BITSFLOW)
+		return (rawTemp >> 9) + 23;
+	#else
+		return (rawTemp >> 9) + 23 - 13; // -13 adjusts for self-heating in databot case
+	#endif
 }
 
 // Databot V3 Gyro Setup
@@ -2344,6 +2362,7 @@ static OBJ primBatteryMillivolts(int argCount, OBJ *args) {
 #define LSM303 25
 
 // magnetometer addresses:
+#define MAG_QMC5883L 0x0D
 #define MAG_3110 14
 #define MAG_BMX055 16
 #define MAG_LIS3MDL 28
@@ -2427,6 +2446,93 @@ void readMagMicrobitV2(uint8 *sixByteBuffer) {
 
 #endif
 
+#if defined(BITSFLOW)
+
+#define QMC5883L_REG_DATA		0x00
+#define QMC5883L_REG_STATUS		0x06
+#define QMC5883L_REG_CTRL1		0x09
+#define QMC5883L_REG_CTRL2		0x0A
+#define QMC5883L_REG_PERIOD		0x0B
+#define QMC5883L_REG_CHIP_ID	0x0D
+
+static int qmc5883lReady = false;
+
+static int qmc5883lInit() {
+	if (!wireStarted) startWire();
+	if (!wireStarted) return false;
+
+	int chipID = readI2CReg(MAG_QMC5883L, QMC5883L_REG_CHIP_ID);
+	if (chipID != 0xFF) return false;
+
+	writeI2CReg(MAG_QMC5883L, QMC5883L_REG_CTRL2, 0x80); // soft reset
+	delay(1);
+	writeI2CReg(MAG_QMC5883L, QMC5883L_REG_PERIOD, 0x01); // recommended set/reset period
+	writeI2CReg(MAG_QMC5883L, QMC5883L_REG_CTRL1, 0x19); // OSR=512, 8G, 50Hz, continuous
+
+	magnetometerAddr = MAG_QMC5883L;
+	magnetometerDataReg = QMC5883L_REG_DATA;
+	magnetometerBigEndian = false;
+	qmc5883lReady = true;
+	return true;
+}
+
+static void readMagQMC5883L(uint8 *sixByteBuffer) {
+	if (!qmc5883lReady && !qmc5883lInit()) return;
+
+	Wire.beginTransmission(MAG_QMC5883L);
+	Wire.write(QMC5883L_REG_DATA);
+	Wire.endTransmission();
+
+	Wire.requestFrom((int) MAG_QMC5883L, 6);
+	for (int i = 0; i < 6; i++) {
+		sixByteBuffer[i] = Wire.available() ? Wire.read() : 0;
+	}
+}
+
+static int readMagQMC5883LAxis(int *xOut, int *yOut, int *zOut) {
+	uint8 buf[6] = {0, 0, 0, 0, 0, 0};
+	readMagQMC5883L(buf);
+	if (!qmc5883lReady) {
+		*xOut = *yOut = *zOut = 0;
+		return false;
+	}
+	// QMC5883L outputs little-endian signed 16-bit X, Y, Z.
+	// With BitsFlow's coordinate space (SIMPLE_CARTESIAN, UPSIDE_DOWN, ROTATED_0),
+	// the ENU mapping and board transform simplify to (raw_x, raw_y, raw_z).
+	*xOut = (int16_t) ((buf[1] << 8) | buf[0]);
+	*yOut = (int16_t) ((buf[3] << 8) | buf[2]);
+	*zOut = (int16_t) ((buf[5] << 8) | buf[4]);
+	return true;
+}
+
+static OBJ primCompassHeading(int argCount, OBJ *args) {
+	int x, y, z;
+	if (!readMagQMC5883LAxis(&x, &y, &z)) return zeroObj;
+	float bearing = atan2f((float) x, (float) y) * 180.0f / 3.14159265f;
+	if (bearing < 0.0f) bearing += 360.0f;
+	return int2obj((int) bearing);
+}
+
+static OBJ primMagX(int argCount, OBJ *args) {
+	int x, y, z;
+	if (!readMagQMC5883LAxis(&x, &y, &z)) return zeroObj;
+	return int2obj(x);
+}
+
+static OBJ primMagY(int argCount, OBJ *args) {
+	int x, y, z;
+	if (!readMagQMC5883LAxis(&x, &y, &z)) return zeroObj;
+	return int2obj(y);
+}
+
+static OBJ primMagZ(int argCount, OBJ *args) {
+	int x, y, z;
+	if (!readMagQMC5883LAxis(&x, &y, &z)) return zeroObj;
+	return int2obj(z);
+}
+
+#endif
+
 OBJ primMagneticField(int argCount, OBJ *args) {
 	// Return the magnitude of the magnetic field vector, regardless of orientation.
 
@@ -2434,6 +2540,9 @@ OBJ primMagneticField(int argCount, OBJ *args) {
 
 	#if defined(DATABOT)
 		return int2obj(databotMageneticField());
+	#elif defined(BITSFLOW)
+		readMagQMC5883L(buf);
+		processMessage(); // process messages now
 	#elif defined(ARDUINO_BBC_MICROBIT) || defined(ARDUINO_CALLIOPE_MINI) || \
 			defined(ARDUINO_NRF52840_CLUE) || defined(ARDUINO_SINOBIT)
 		readMagMicrobitV1CalliopeClue(buf);
@@ -2685,7 +2794,7 @@ static int readDigitalMicrophone() {
 }
 
 #elif defined(DATABOT) || defined(DATABOT_V3) || \
-	defined(ARDUINO_M5STACK_Core2) || defined(ARDUINO_XIAO_ESP32S3)
+	defined(ARDUINO_M5STACK_Core2) || defined(ARDUINO_XIAO_ESP32S3) || defined(BITSFLOW)
 
 #define USE_DIGITAL_MICROPHONE 1
 
@@ -2701,6 +2810,10 @@ static int readDigitalMicrophone() {
 #elif defined(DATABOT_V3)
 	#define I2S_SD 4
 	#define I2S_SCK 2
+	#define I2S_MODE (I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_PDM)
+#elif defined(BITSFLOW)
+	#define I2S_SD 7
+	#define I2S_SCK 6
 	#define I2S_MODE (I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_PDM)
 #elif defined(ARDUINO_M5STACK_Core2)
 	#define I2S_WS 0
@@ -2740,7 +2853,7 @@ void initI2SMicrophone() {
 	i2s_driver_install(I2S_PORT, &i2s_config, 0, NULL);
 
 	// configure microphone pins
-	#if defined(DATABOT_V3)
+	#if defined(DATABOT_V3) || defined(BITSFLOW)
 		i2s_pin_config_t pin_config = {
 			.bck_io_num = -1,
 			.ws_io_num = I2S_SCK,
@@ -3043,6 +3156,13 @@ static PrimEntry entries[] = {
 
 	#if defined(DATABOT_V3)
 	{"batteryMillivolts", primBatteryMillivolts},
+	#endif
+
+	#if defined(BITSFLOW)
+	{"compassHeading", primCompassHeading},
+	{"magX", primMagX},
+	{"magY", primMagY},
+	{"magZ", primMagZ},
 	#endif
 };
 
