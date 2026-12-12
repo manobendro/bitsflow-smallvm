@@ -52,6 +52,10 @@ Menus.settings = {
 			label: 'about...',
 			action: () => { FloatingWindow.about(); }
 		},
+		{
+			label: 'MPL-2.0 source code',
+			action: () => { window.open('bitsflow-microblocks-mpl-source.zip', '_blank'); }
+		},
 		{ label: '-' },
 		{
 			label: 'update firmware on board',
