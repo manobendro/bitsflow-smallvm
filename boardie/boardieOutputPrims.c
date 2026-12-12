@@ -17,17 +17,38 @@
 
 int microBitDisplayBits = 0;
 int useTFT = true;
+static uint32 bitsflowLedColor = 0xFF0000; // default red
+static uint32 bitsflowLeds[25];
+static int bitsflowNeoPixelMode = 0;
+static int bitsflowNeoPixelIndex = 0;
+
+static void syncBitsflowMatrixFromBits() {
+	bitsflowNeoPixelMode = 0;
+	for (int i = 0; i < 25; i++) {
+		bitsflowLeds[i] = (microBitDisplayBits & (1 << i)) ? bitsflowLedColor : 0;
+	}
+	EM_ASM_({
+		var out = new Array(25);
+		for (var i = 0; i < 25; i++) {
+			out[i] = HEAPU32[($0 >> 2) + i];
+		}
+		window.parent.postMessage(['bitsflowLeds', out], '*');
+	}, bitsflowLeds);
+}
 
 // Primitives for Simulated 5x5 LED Display
 
 OBJ primMBSetColor(int argCount, OBJ *args) {
+	int c = obj2int(args[0]) & 0xFFFFFF;
+	bitsflowLedColor = c;
 	if (EM_ASM_INT({
 		var changed = (window.mbDisplayColor != $0);
 		window.mbDisplayColor = $0;
 		return changed;
-	}, obj2int(args[0]))) {
+	}, c)) {
 		// only update if color has actually changed
 		tftSetHugePixelBits(microBitDisplayBits);
+		syncBitsflowMatrixFromBits();
 	}
 	return falseObj;
 }
@@ -36,12 +57,14 @@ OBJ primMBDisplay(int argCount, OBJ *args) {
 	OBJ arg = args[0];
 	if (isInt(arg)) microBitDisplayBits = evalInt(arg);
 	if (useTFT) tftSetHugePixelBits(microBitDisplayBits);
+	syncBitsflowMatrixFromBits();
 	return falseObj;
 }
 
 OBJ primMBDisplayOff(int argCount, OBJ *args) {
 	microBitDisplayBits = 0;
 	if (useTFT) tftClear();
+	syncBitsflowMatrixFromBits();
 	return falseObj;
 }
 
@@ -52,6 +75,7 @@ OBJ primMBPlot(int argCount, OBJ *args) {
 		int shift = (5 * (y - 1)) + (x - 1);
 		microBitDisplayBits |= (1 << shift);
 		if (useTFT) tftSetHugePixel(x, y, true);
+		syncBitsflowMatrixFromBits();
 	}
 	return falseObj;
 }
@@ -63,6 +87,7 @@ OBJ primMBUnplot(int argCount, OBJ *args) {
 		int shift = (5 * (y - 1)) + (x - 1);
 		microBitDisplayBits &= ~(1 << shift);
 		if (useTFT) tftSetHugePixel(x, y, false);
+		syncBitsflowMatrixFromBits();
 	}
 	return falseObj;
 }
@@ -148,16 +173,62 @@ OBJ primMBDrawShape(int argCount, OBJ *args) {
 			if (useTFT) tftSetHugePixel(5 + x, (i + 1), false);
 		}
 	}
+	syncBitsflowMatrixFromBits();
 	return falseObj;
 }
 
-// Stubs
+// BitsFlow Light Sensor & NeoPixel Matrix
 
-static OBJ primLightLevel(int argCount, OBJ *args) { return zeroObj; }
+static OBJ primLightLevel(int argCount, OBJ *args) {
+	int v = EM_ASM_INT({
+		return (window.bitsflowSensors && window.bitsflowSensors.light) || 0;
+	});
+	return int2obj(v);
+}
 OBJ primMBEnableDisplay(int argCount, OBJ *args) { return falseObj; }
-OBJ primNeoPixelSend(int argCount, OBJ *args) { return falseObj; }
-OBJ primNeoPixelSetPin(int argCount, OBJ *args) { return falseObj; }
-void turnOffInternalNeoPixels() {}
+OBJ primNeoPixelSend(int argCount, OBJ *args) {
+	if (argCount < 1) return falseObj;
+	OBJ arg0 = args[0];
+	if (isInt(arg0)) {
+		if (!bitsflowNeoPixelMode) {
+			bitsflowNeoPixelMode = 1;
+			bitsflowNeoPixelIndex = 0;
+		}
+		if (bitsflowNeoPixelIndex < 25) {
+			bitsflowLeds[bitsflowNeoPixelIndex++] = obj2int(arg0) & 0xFFFFFF;
+		}
+		if (bitsflowNeoPixelIndex >= 25) {
+			bitsflowNeoPixelIndex = 0;
+			EM_ASM_({
+				var out = new Array(25);
+				for (var i = 0; i < 25; i++) out[i] = HEAPU32[($0 >> 2) + i];
+				window.parent.postMessage(['bitsflowLeds', out], '*');
+			}, bitsflowLeds);
+		}
+	} else if (IS_TYPE(arg0, ListType)) {
+		int count = obj2int(FIELD(arg0, 0));
+		if (count > 25) count = 25;
+		for (int i = 0; i < 25; i++) {
+			bitsflowLeds[i] = (i < count) ? (evalInt(FIELD(arg0, i + 1)) & 0xFFFFFF) : 0;
+		}
+		EM_ASM_({
+			var out = new Array(25);
+			for (var i = 0; i < 25; i++) out[i] = HEAPU32[($0 >> 2) + i];
+			window.parent.postMessage(['bitsflowLeds', out], '*');
+		}, bitsflowLeds);
+	}
+	return falseObj;
+}
+OBJ primNeoPixelSetPin(int argCount, OBJ *args) {
+	bitsflowNeoPixelIndex = 0;
+	return falseObj;
+}
+void turnOffInternalNeoPixels() {
+	for (int i = 0; i < 25; i++) bitsflowLeds[i] = 0;
+	EM_ASM_({
+		window.parent.postMessage(['bitsflowLeds', new Array(25).fill(0)], '*');
+	});
+}
 
 static PrimEntry entries[] = {
 	{"lightLevel", primLightLevel},

@@ -53,8 +53,18 @@ uint64 totalMicrosecs() {
 char BLE_ThreeLetterID[4] = "";
 
 void initMessageService() {
-	EM_ASM_({
+	EM_ASM({
 		window.recvBuffer = [];
+		var s = {};
+		s.tiltX = 0;
+		s.tiltY = 0;
+		s.tiltZ = 100;
+		s.temp = 25;
+		s.light = 500;
+		s.heading = 0;
+		s.loudness = 0;
+		s.shakeUntil = 0;
+		window.bitsflowSensors = s;
 		window.addEventListener('message', function (event) {
 			if (event.data.constructor === Uint8Array) {
 				window.recvBuffer.push(...event.data);
@@ -71,6 +81,12 @@ void initMessageService() {
 					case 'keyUp':
 						// button released
 						window.keys.set(event.data[1], false);
+						return;
+					case 'bitsflowSensor':
+						window.bitsflowSensors[event.data[1]] = event.data[2];
+						return;
+					case 'bitsflowShake':
+						window.bitsflowSensors.shakeUntil = Date.now() + 450;
 						return;
 					default:
 						console.log('unrecognized message:', event.data[0]);

@@ -458,6 +458,9 @@ function handleMessage(evt) {
 			case 'boardieSoundStop':
 				boardie.element.querySelector('.audio').classList.remove('--is-active');
 				return;
+			case 'bitsflowLeds':
+				GP.boardie.updateLeds(msg[1]);
+				return;
 			default:
 				console.log('unrecognized message:', msg);
 				return;
@@ -544,10 +547,36 @@ GP.boardie = {
 	reset: function () {
 		win = this.iframe.contentWindow;
 		win.postMessage(new Uint8Array([ 0xFA, 0x0F, 3 ]), '*'); // system reset w/ Boardie option
-		ctx = win.document.querySelector('canvas').getContext('2d');
-		ctx.fillStyle = "#000";
-		ctx.fillRect(0, 0, 240, 240); // clear screen
+		this.updateLeds(new Array(25).fill(0));
 		win.postMessage(new Uint8Array([ 0xFA, 0x05, 0 ]), '*'); // start all
+	},
+	updateLeds: function (colors) {
+		if (!this.element || !colors) return;
+		for (var i = 0; i < 25; i++) {
+			var g = this.element.querySelector('#led' + i + '_2');
+			if (!g) continue;
+			var c = colors[i] | 0;
+			if (c) {
+				var hex = '#' + (c & 0xFFFFFF).toString(16).padStart(6, '0');
+				g.setAttribute('display', 'inline');
+				var circles = g.querySelectorAll('circle');
+				for (var j = 0; j < circles.length; j++) {
+					circles[j].setAttribute('fill', hex);
+				}
+			} else {
+				g.setAttribute('display', 'none');
+			}
+		}
+	},
+	setSensor: function (name, value) {
+		if (this.iframe && this.iframe.contentWindow) {
+			this.iframe.contentWindow.postMessage(['bitsflowSensor', name, Number(value)], '*');
+		}
+	},
+	shake: function () {
+		if (this.iframe && this.iframe.contentWindow) {
+			this.iframe.contentWindow.postMessage(['bitsflowShake'], '*');
+		}
 	},
 	buttonForCode: function (keyCode) {
 		switch (parseInt(keyCode)) {
@@ -642,6 +671,44 @@ function GP_openBoardie() {
 					});
 				}
 			);
+
+			// BitsFlow SVG interactive buttons (A = key 65, B = key 66)
+			[
+				['#btn_a', 'a', 65],
+				['#btn_b', 'b', 66]
+			].forEach(([sel, name, code]) => {
+				var el = boardie.element.querySelector(sel);
+				if (!el) return;
+				el.setAttribute('data-button', name);
+				el.setAttribute('data-undraggable', '');
+				el.addEventListener('pointerdown', (e) => {
+					e.stopPropagation();
+					boardie.press(code, true);
+				});
+				['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+					el.addEventListener(ev, () => boardie.unpress(code, true));
+				});
+			});
+
+			// BitsFlow interactive sensor sliders
+			var dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+			boardie.element.querySelectorAll('[data-sensor]').forEach((input) => {
+				var name = input.getAttribute('data-sensor');
+				var out = boardie.element.querySelector('[data-out="' + name + '"]');
+				var update = () => {
+					var v = Number(input.value);
+					boardie.setSensor(name, v);
+					if (!out) return;
+					if (name === 'heading') {
+						out.textContent = v + '° ' + dirs[Math.round(v / 45) % 8];
+					} else if (name === 'temp') {
+						out.textContent = v + '°C';
+					} else {
+						out.textContent = String(v);
+					}
+				};
+				input.addEventListener('input', update);
+			});
 
 			boardie.iframe.contentWindow.addEventListener('click', (event) => {
 				boardie.element.classList.add('--is-active');

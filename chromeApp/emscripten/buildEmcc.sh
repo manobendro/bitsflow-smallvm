@@ -14,9 +14,9 @@
 cp -r ../../Examples .
 cp -r ../../Libraries .
 mkdir precompiled
-cp -r ../../precompiled/*.hex precompiled
-cp -r ../../precompiled/*.uf2 precompiled
-cp -r ../../precompiled/*.bin precompiled
+cp -r ../../precompiled/*.hex precompiled 2>/dev/null || true
+cp -r ../../precompiled/*.uf2 precompiled 2>/dev/null || true
+cp -r ../../precompiled/*.bin precompiled 2>/dev/null || true
 mkdir esp32
 cp -r ../../esp32/*.bin esp32
 cp -r ../../gp/runtime .

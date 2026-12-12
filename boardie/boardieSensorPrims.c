@@ -33,17 +33,64 @@ static OBJ primTouchRead(int argCount, OBJ *args) {
 	return int2obj(EM_ASM_INT({ return window.keys.get($0); }, code) ? 0 : 255);
 }
 
-// Stubs
+// BitsFlow Simulated Sensors (BMI270, QMC5883L, PDM Mic)
 
-static OBJ primAcceleration(int argCount, OBJ *args) { return int2obj(0); }
-OBJ primMBTemp(int argCount, OBJ *args) { return int2obj(0); }
-OBJ primMBTiltX(int argCount, OBJ *args) { return int2obj(0); }
-OBJ primMBTiltY(int argCount, OBJ *args) { return int2obj(0); }
-OBJ primMBTiltZ(int argCount, OBJ *args) { return int2obj(0); }
+OBJ primMBTiltX(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({ return (window.bitsflowSensors && window.bitsflowSensors.tiltX) || 0; }));
+}
+OBJ primMBTiltY(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({ return (window.bitsflowSensors && window.bitsflowSensors.tiltY) || 0; }));
+}
+OBJ primMBTiltZ(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({
+		if (!window.bitsflowSensors) return 100;
+		var x = window.bitsflowSensors.tiltX || 0;
+		var y = window.bitsflowSensors.tiltY || 0;
+		var z2 = Math.max(0, 10000 - x * x - y * y);
+		return Math.round(Math.sqrt(z2));
+	}));
+}
+static OBJ primAcceleration(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({
+		if (!window.bitsflowSensors) return 100;
+		if (window.bitsflowSensors.shakeUntil && Date.now() < window.bitsflowSensors.shakeUntil) return 320;
+		var x = window.bitsflowSensors.tiltX || 0;
+		var y = window.bitsflowSensors.tiltY || 0;
+		var z2 = Math.max(0, 10000 - x * x - y * y);
+		return Math.round(Math.sqrt(x * x + y * y + z2));
+	}));
+}
+OBJ primMBTemp(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({ return (window.bitsflowSensors && window.bitsflowSensors.temp) || 25; }));
+}
+static OBJ primMicrophone(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({ return (window.bitsflowSensors && window.bitsflowSensors.loudness) || 0; }));
+}
+static OBJ primCompassHeading(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({ return (window.bitsflowSensors && window.bitsflowSensors.heading) || 0; }));
+}
+static OBJ primMagX(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({
+		var h = ((window.bitsflowSensors && window.bitsflowSensors.heading) || 0) * Math.PI / 180;
+		return Math.round(Math.sin(h) * 1024);
+	}));
+}
+static OBJ primMagY(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({
+		var h = ((window.bitsflowSensors && window.bitsflowSensors.heading) || 0) * Math.PI / 180;
+		return Math.round(Math.cos(h) * 1024);
+	}));
+}
+static OBJ primMagZ(int argCount, OBJ *args) { return int2obj(512); }
+static OBJ primMagneticField(int argCount, OBJ *args) {
+	return int2obj(EM_ASM_INT({
+		var h = ((window.bitsflowSensors && window.bitsflowSensors.heading) || 0) * Math.PI / 180;
+		return Math.abs(Math.round(Math.sin(h) * 1024)) + Math.abs(Math.round(Math.cos(h) * 1024)) + 512;
+	}));
+}
 static OBJ primI2cRead(int argCount, OBJ *args) { return int2obj(0); }
 static OBJ primI2cWrite(int argCount, OBJ *args) { return int2obj(0); }
 static OBJ primReadDHT(int argCount, OBJ *args) { return int2obj(0); }
-static OBJ primMicrophone(int argCount, OBJ *args) { return int2obj(0); }
 
 static PrimEntry entries[] = {
 	{"acceleration", primAcceleration},
@@ -51,6 +98,11 @@ static PrimEntry entries[] = {
 	{"tiltX", primMBTiltX},
 	{"tiltY", primMBTiltY},
 	{"tiltZ", primMBTiltZ},
+	{"magneticField", primMagneticField},
+	{"compassHeading", primCompassHeading},
+	{"magX", primMagX},
+	{"magY", primMagY},
+	{"magZ", primMagZ},
 	{"touchRead", primTouchRead},
 	{"i2cRead", primI2cRead},
 	{"i2cWrite", primI2cWrite},
