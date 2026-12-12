@@ -102,7 +102,7 @@ method baudForBoard ESPTool boardName {
 		return 230400
 	} ('CoCube'  == boardName) {
 		return 230400
-	} (isOneOf boardName 'ESP32-S2' 'ESP32-S3' 'ESP32-C3') {
+	} (isOneOf boardName 'ESP32-S2' 'ESP32-S3' 'ESP32-C3' 'BitsFlow' 'BitsFlow (8 MB)' 'BitsFlow (16 MB)') {
 		return 115200 // was 460800
 	}
 	return 115200
@@ -476,7 +476,7 @@ method readVMData ESPTool boardName downloadFlag {
 		return nil
 	}
 
-	if downloadFlag {
+	if (and downloadFlag (not (isOneOf boardName 'BitsFlow' 'BitsFlow (8 MB)' 'BitsFlow (16 MB)'))) {
 		status = 'Fetching...'
 		vmData = (httpGetBinary 'microblocks.fun' (join '/downloads/latest/vm/' vmName))
 	} else {
@@ -510,6 +510,8 @@ method vmNameForBoard ESPTool boardName {
 	} ('Springbot Green' == boardName) { return 'vm_springbot.bin'
 	} ('Springbot Gold' == boardName) { return 'vm_springbot.bin'
 	} ('Mbits' == boardName) { return 'vm_mbits.bin'
+	} ('BitsFlow (8 MB)' == boardName) { return 'vm_bitsflow_n8r8_all.bin'
+	} (or ('BitsFlow' == boardName) ('BitsFlow (16 MB)' == boardName)) { return 'vm_bitsflow_n16r8_all.bin'
 	}
 	return nil
 }

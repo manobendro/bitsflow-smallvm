@@ -199,7 +199,7 @@ Menus.connection = {
 			hidden: () => { return IDE.board.connected }
 		},
 		{
-			label: 'open Boardie',
+			label: 'open BitsFlow Simulator',
 			action: () => { GP.apiCall('board.connect', ['Boardie']); },
 			hidden: () => { return IDE.board.connected }
 		},

@@ -1472,6 +1472,12 @@ void turnOffInternalNeoPixels() {
 		int r = gamma((mbDisplayColor >> 16) & 0xFF);
 		int g = gamma((mbDisplayColor >> 8) & 0xFF);
 		int b = gamma(mbDisplayColor & 0xFF);
+#if defined(BITSFLOW)
+		// Cap 5x5 WS2812 brightness to ~30% to prevent overheating and USB brown-outs
+		r = (r * 30) / 100;
+		g = (g * 30) / 100;
+		b = (b * 30) / 100;
+#endif
 		int pixelValue = (g << 16) | (r << 8) | b;
 
 		// update the NeoPixels
@@ -1496,6 +1502,12 @@ void turnOffInternalNeoPixels() {
 		int r = gamma((mbDisplayColor >> 16) & 0xFF);
 		int g = gamma((mbDisplayColor >> 8) & 0xFF);
 		int b = gamma(mbDisplayColor & 0xFF);
+#if defined(BITSFLOW)
+		// Cap 5x5 WS2812 brightness to ~30% to prevent overheating and USB brown-outs
+		r = (r * 30) / 100;
+		g = (g * 30) / 100;
+		b = (b * 30) / 100;
+#endif
 		int pixelValue = (g << 16) | (r << 8) | b;
 
 		// update the NeoPixels

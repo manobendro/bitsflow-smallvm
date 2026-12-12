@@ -1,0 +1,27 @@
+module BitsFlow Input
+author BitsFlow
+version 1 0 
+tags bitsflow compass magnetometer display microphone light sensor 
+description 'Blocks for the BitsFlow ESP32-S3 board: QMC5883L compass, 5x5 RGB display color, light level, and PDM microphone loudness.'
+
+	spec 'r' '[sensors:compassHeading]' 'compass heading (°)'
+	spec 'r' 'bitsflow_direction' 'compass direction'
+	spec ' ' '[display:mbSetColor]' 'set display color _' 'color'
+	spec 'r' '[display:lightLevel]' 'light level'
+	spec 'r' '[sensors:microphone]' 'microphone loudness'
+advanced
+	spec 'r' '[sensors:magX]' 'magnetic field x'
+	spec 'r' '[sensors:magY]' 'magnetic field y'
+	spec 'r' '[sensors:magZ]' 'magnetic field z'
+
+to bitsflow_direction {
+	local 'h' ('[sensors:compassHeading]')
+	if (or (h >= 338) (h < 23)) {return 'N'}
+	if (h < 68) {return 'NE'}
+	if (h < 113) {return 'E'}
+	if (h < 158) {return 'SE'}
+	if (h < 203) {return 'S'}
+	if (h < 248) {return 'SW'}
+	if (h < 293) {return 'W'}
+	return 'NW'
+}

@@ -29,8 +29,12 @@ method initialize MicroBlocksFirmwareInstaller {
 		'WeAct STM32H743'
 		'DUELink'
 		'-'
-		'ESP32')
+		'ESP32'
+		'-'
+		'BitsFlow (16 MB)'
+		'BitsFlow (8 MB)')
 	espBoards = (array
+		'BitsFlow' 'BitsFlow (16 MB)' 'BitsFlow (8 MB)'
 		'Citilab ED1' 'CoCube' 'Databot' 'Databot v3' 'ESP32' 'micro:STEAMakers'
 		'KidsBits' 'CodingBox' 'KidsIOT'
 		'Springbot' 'Springbot Green' 'Springbot Gold')
