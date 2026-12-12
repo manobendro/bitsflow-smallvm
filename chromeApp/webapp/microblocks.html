@@ -58,7 +58,9 @@
 
 		<!-- Force HTTPS. Otherwise WebSerial can't be accessed. -->
 		<script>
-			if (location.protocol === 'http:') { location.protocol = 'https:'; }
+			if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+				location.protocol = 'https:';
+			}
 		</script>
 
 
