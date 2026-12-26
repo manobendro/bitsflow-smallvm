@@ -190,27 +190,47 @@ Menus.connection = {
 	items: [
 		{
 			label: 'connect (USB)',
-			action: () => { GP.apiCall('board.connect', ['USB']); },
-			hidden: () => { return IDE.board.connected }
+			action: () => {
+				if (GP.boardie.isOpen) { GP_closeBoardie(); }
+				GP.apiCall('board.connect', ['USB']);
+			},
+			hidden: () => { return IDE.board.connected && !GP.boardie.isOpen; }
 		},
 		{
 			label: 'connect (BLE)',
-			action: () => { GP.apiCall('board.connect', ['BLE']); },
-			hidden: () => { return IDE.board.connected }
+			action: () => {
+				if (GP.boardie.isOpen) { GP_closeBoardie(); }
+				GP.apiCall('board.connect', ['BLE']);
+			},
+			hidden: () => { return IDE.board.connected && !GP.boardie.isOpen; }
 		},
 		{
 			label: '-',
-			hidden: () => { return IDE.board.connected }
+			hidden: () => { return IDE.board.connected && !GP.boardie.isOpen; }
 		},
 		{
 			label: 'open BitsFlow Simulator',
 			action: () => { GP.apiCall('board.connect', ['Boardie']); },
-			hidden: () => { return IDE.board.connected }
+			hidden: () => { return IDE.board.connected || GP.boardie.isOpen; }
+		},
+		{
+			label: () => {
+				return IDE.element.classList.contains('--is-sim-collapsed')
+					? 'show BitsFlow Simulator'
+					: 'hide BitsFlow Simulator';
+			},
+			action: () => { IDE.simulator.toggleCollapse(); },
+			hidden: () => { return !GP.boardie.isOpen; }
+		},
+		{
+			label: 'close BitsFlow Simulator',
+			action: () => { GP.apiCall('board.disconnect'); },
+			hidden: () => { return !GP.boardie.isOpen; }
 		},
 		{
 			label: 'disconnect',
 			action: () => { GP.apiCall('board.disconnect'); },
-			hidden: () => { return !IDE.board.connected }
+			hidden: () => { return !IDE.board.connected || GP.boardie.isOpen; }
 		}
 	]
 };
@@ -534,10 +554,11 @@ document.addEventListener('click', (event) => {
 document.addEventListener('context', (e) => {
 	let descriptor = e.detail.value;
 	if (descriptor.x) { // this comes from GP
-		// we have to offset it by the GP canvas position
-		let canvas = document.querySelector('#canvas.emscripten');
-		e.clientX = descriptor.x + canvas.offsetLeft;
-		e.clientY = descriptor.y + canvas.offsetTop;
+		// offset by the GP canvas viewport position (accounts for side-mounted simulator)
+		let canvas = document.querySelector('#canvas.emscripten'),
+			rect = canvas.getBoundingClientRect();
+		e.clientX = descriptor.x + rect.left;
+		e.clientY = descriptor.y + rect.top;
 	}
 	Menus.popUp(descriptor.selector, null, null, e);
 	e.preventDefault();
@@ -546,10 +567,11 @@ document.addEventListener('context', (e) => {
 document.addEventListener('menu', (e) => {
 	let descriptor = e.detail.value;
 	if (descriptor.x) { // this comes from GP
-		// we have to offset it by the GP canvas position
-		let canvas = document.querySelector('#canvas.emscripten');
-		e.clientX = descriptor.x + canvas.offsetLeft;
-		e.clientY = descriptor.y + canvas.offsetTop;
+		// offset by the GP canvas viewport position (accounts for side-mounted simulator)
+		let canvas = document.querySelector('#canvas.emscripten'),
+			rect = canvas.getBoundingClientRect();
+		e.clientX = descriptor.x + rect.left;
+		e.clientY = descriptor.y + rect.top;
 	}
 	descriptor.items.forEach(item => {
 		item.action = () => {

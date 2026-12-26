@@ -32,6 +32,7 @@ IDE.init = function () {
 	this.topBarElement = document.querySelector('[data-ide="top-bar"]');
 	this.tipBarElement = document.querySelector('[data-ide="bottom-bar"]');
 	this.leftBarElement = document.querySelector('[data-ide="workspace-left"]');
+	this.simBarElement = document.querySelector('[data-ide="workspace-simulator"]');
 	this.board = this.emptyBoard();
 	this.applyUserPreferences();
 	this.build();
@@ -65,10 +66,12 @@ IDE.resize = function () {
 		topBarHeight = IDE.topBarElement.clientHeight,
 		tipBarHeight = IDE.tipBarElement.clientHeight,
 		winWidth = window.innerWidth,
-		leftBarWidth =
-			IDE.element.classList.contains('--is-left-collapsed') ? 64 : 192,
+		leftBarWidth = IDE.leftBarElement
+			? IDE.leftBarElement.offsetWidth
+			: (IDE.element.classList.contains('--is-left-collapsed') ? 64 : 192),
+		simBarWidth = IDE.simBarElement ? IDE.simBarElement.offsetWidth : 0,
 		newHeight = winHeight - (topBarHeight + tipBarHeight),
-		newWidth = winWidth - leftBarWidth,
+		newWidth = Math.max(200, winWidth - leftBarWidth - simBarWidth),
 		canvas = document.querySelector('#canvas');
 
 	// Always use 'retina mode' in browser (i.e. double resolution)
@@ -408,15 +411,15 @@ IDE.collapseLeftBar = {
 			IDE.element.classList.add('--is-transitioning');
 		});
 
-		IDE.leftBarElement.addEventListener('transitionstart', () => {
-			if (event.propertyName == 'max-width') {
+		IDE.leftBarElement.addEventListener('transitionstart', (e) => {
+			if (e.propertyName == 'width' || e.propertyName == 'max-width') {
 				clearInterval(resizeInterval);
-				resizeInterval = setInterval(() => { IDE.resize(); }, 100);
+				resizeInterval = setInterval(() => { IDE.resize(); }, 32);
 			}
 		});
 
-		IDE.leftBarElement.addEventListener('transitionend', () => {
-			if (event.propertyName == 'max-width') {
+		IDE.leftBarElement.addEventListener('transitionend', (e) => {
+			if (e.propertyName == 'width' || e.propertyName == 'max-width') {
 				IDE.element.classList.remove('--is-transitioning');
 
 				clearInterval(resizeInterval);
@@ -429,6 +432,67 @@ IDE.collapseLeftBar = {
 };
 
 
+// Side-mounted Simulator (MakeCode style)
+IDE.simulator = {
+	resizeInterval: null,
+
+	init: function () {
+		const rail = document.querySelector('[data-ide="simulator-rail"]');
+		if (rail) {
+			rail.addEventListener('click', () => { this.expand(); });
+		}
+		if (!IDE.simBarElement) { return; }
+
+		IDE.simBarElement.addEventListener('transitionstart', (e) => {
+			if (e.propertyName === 'width') {
+				clearInterval(this.resizeInterval);
+				this.resizeInterval = setInterval(() => { IDE.resize(); }, 25);
+			}
+		});
+
+		IDE.simBarElement.addEventListener('transitionend', (e) => {
+			if (e.propertyName === 'width') {
+				clearInterval(this.resizeInterval);
+				this.resizeInterval = null;
+				IDE.resize();
+			}
+		});
+	},
+
+	onOpen: function () {
+		IDE.element.classList.add('--has-simulator');
+		IDE.element.classList.remove('--is-sim-collapsed');
+		requestAnimationFrame(() => { IDE.resize(); });
+	},
+
+	onClose: function () {
+		IDE.element.classList.remove('--has-simulator');
+		IDE.element.classList.remove('--is-sim-collapsed');
+		requestAnimationFrame(() => { IDE.resize(); });
+	},
+
+	collapse: function () {
+		if (!IDE.element.classList.contains('--has-simulator')) { return; }
+		IDE.element.classList.add('--is-sim-collapsed');
+		requestAnimationFrame(() => { IDE.resize(); });
+	},
+
+	expand: function () {
+		if (!IDE.element.classList.contains('--has-simulator')) { return; }
+		IDE.element.classList.remove('--is-sim-collapsed');
+		requestAnimationFrame(() => { IDE.resize(); });
+	},
+
+	toggleCollapse: function () {
+		if (IDE.element.classList.contains('--is-sim-collapsed')) {
+			this.expand();
+		} else {
+			this.collapse();
+		}
+	}
+};
+
+
 // Build the IDE
 IDE.build = function () {
 	this.populateTopBar(document.querySelector('[data-ide="top-bar"]'));
@@ -437,6 +501,7 @@ IDE.build = function () {
 	this.tipBar.init();
 	this.spinner.init();
 	this.collapseLeftBar.init();
+	this.simulator.init();
 	const appPreloader = document.querySelector('[data-ide="app-preloader"]');
 
 	// check connection every 500ms
@@ -447,7 +512,11 @@ IDE.build = function () {
 			appPreloader.classList.add('--is-loaded');
 			appPreloader.addEventListener('transitionend', () => {
 				appPreloader.style.visibility = 'hidden';
-			})
+			});
+			// Auto-open the side-mounted BitsFlow simulator on startup (MakeCode style)
+			if (!IDE.board.connected && !GP.boardie.isOpen) {
+				GP.apiCall('board.connect', ['Boardie']);
+			}
 		},
 		500 // it takes a bit for all elements to position and show themselves
 	);

@@ -1020,6 +1020,7 @@ method tryToConnect SmallRuntime {
 	// Called when connectionStartTime is not nil, indicating that we are trying
 	// to establish a connection to a board the current serial port.
 	if (and
+		('boardie' != portName)
 		(not (hasUserCode (project (findProjectEditor))))
 		(autoDecompileEnabled (findMicroBlocksEditor))
 	) {

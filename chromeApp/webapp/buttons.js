@@ -207,7 +207,10 @@ Buttons.connectWidget = function () {
 	// Localization
 	document.addEventListener(
 		'board.type',
-		(e) => { label.innerText = GetText.localize(e.detail.value); }
+		(e) => {
+			let name = (e.detail.value === 'Boardie') ? 'BitsFlow Sim' : e.detail.value;
+			label.innerText = GetText.localize(name);
+		}
 	);
 
 	// Clicking anywhere in the widget triggers the menu

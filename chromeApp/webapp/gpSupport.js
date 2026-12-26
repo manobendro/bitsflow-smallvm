@@ -453,10 +453,16 @@ function handleMessage(evt) {
 				delete(GP.boardie.files[msg[1]]);
 				return;
 			case 'boardieSoundStart':
-				boardie.element.querySelector('.audio').classList.add('--is-active');
+				if (GP.boardie.element) {
+					var audOn = GP.boardie.element.querySelector('.audio');
+					if (audOn) audOn.classList.add('--is-active');
+				}
 				return;
 			case 'boardieSoundStop':
-				boardie.element.querySelector('.audio').classList.remove('--is-active');
+				if (GP.boardie.element) {
+					var audOff = GP.boardie.element.querySelector('.audio');
+					if (audOff) audOff.classList.remove('--is-active');
+				}
 				return;
 			case 'bitsflowLeds':
 				GP.boardie.updateLeds(msg[1]);
@@ -612,8 +618,13 @@ GP.boardie = {
 };
 
 function GP_openBoardie() {
+	var boardie = GP.boardie;
+	if (boardie.isOpen && boardie.element) {
+		if (window.IDE && IDE.simulator) { IDE.simulator.expand(); }
+		return;
+	}
+
 	var req = new XMLHttpRequest();
-		boardie = GP.boardie;
 
 	GP_closeSerialPort(); // close serial port if open
 	GP.boardie.files = {}; // reset file cache
@@ -622,23 +633,8 @@ function GP_openBoardie() {
 	req.onreadystatechange = function () {
 		if (req.readyState == 4 && req.status == 200) {
 			boardie.element = document.createElement('div');
-			boardie.element.classList.add('--can-drag-through');
+			boardie.element.classList.add('boardie-dock-host');
 			boardie.element.innerHTML = req.responseText;
-			boardie.element.style.position = 'absolute';
-			boardie.element.style.width = '272px';
-			boardie.element.style.zIndex = 999;
-
-			var ideCnv = document.getElementById('canvas');
-			if (boardie.position &&
-				(boardie.position.x <= ideCnv.clientWidth - 45) &&
-				(boardie.position.y <= ideCnv.clientHeight - 45)) {
-					boardie.element.style.left = boardie.position.x + 'px';
-					boardie.element.style.top = boardie.position.y + 'px';
-			} else {
-				boardie.element.style.top = '70px';
-				boardie.element.style.right = '34px';
-			}
-			boardie.element.style.cursor = 'grab';
 
 			var isStandAlone = window.matchMedia('(display-mode: standalone)').matches;
 			boardie.iframe = boardie.element.querySelector('iframe');
@@ -647,21 +643,26 @@ function GP_openBoardie() {
 				boardie.iframe.src = 'https://boardie.microblocks.fun/vm.html';
 			} else {
 				// Load from source domain when not running from microblocks.fun
-				// (e.g. when running as a stand-alone progressive web app).
-				// Not the end of the world, but the UI will interfere with
-				// time-sensitive threads, such as when making music
 				boardie.iframe.src = 'boardie/vm.html';
 			}
 
 			boardie.element.onclick = function (evt) {
-				if (!evt.target.closest('[data-button]')) {
+				if (!evt.target.closest('[data-button]') && !evt.target.closest('input') && !evt.target.closest('button') && !evt.target.closest('summary')) {
 					boardie.iframe.focus();
 				}
+			};
+
+			var mount = document.querySelector('[data-ide="simulator-mount"]');
+			if (mount) {
+				mount.innerHTML = '';
+				mount.appendChild(boardie.element);
+			} else {
+				document.body.append(boardie.element);
 			}
 
-			document.body.append(boardie.element);
-
-			makeDraggable(boardie.element);
+			if (window.IDE && IDE.simulator) {
+				IDE.simulator.onOpen();
+			}
 
 			boardie.element.querySelectorAll('[data-button]').forEach(
 				button => {
@@ -808,11 +809,14 @@ focusDetection('.boardie');
 
 function GP_closeBoardie() {
 	if (GP.boardie.element) {
-		document.body.removeChild(GP.boardie.element);
+		GP.boardie.element.remove();
 		GP.boardie.element = null;
 		GP.boardie.iframe = null;
 		GP.boardie.isOpen = false;
 		IDE.board.connected = false;
+		if (window.IDE && IDE.simulator) {
+			IDE.simulator.onClose();
+		}
 		GP.apiCall('ide.updateConnection');
 	}
 }

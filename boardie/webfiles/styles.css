@@ -1,13 +1,23 @@
+.boardie-dock-host {
+	width: 100%;
+	min-height: 100%;
+	display: block;
+}
+
 .boardie.bitsflow-sim {
-	width: 268px;
-	background: #141518;
-	border: 1px solid #2e323a;
-	border-radius: 14px;
-	box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-	padding: 10px;
+	width: 100%;
+	min-height: 100%;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	padding: 22px 12px 12px;
 	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-	color: #e6e8ec;
+	color: #ecedf1;
 	user-select: none;
 }
 
@@ -15,78 +25,86 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin-bottom: 8px;
 	padding: 0 2px;
+}
+
+.bitsflow-sim .bf-title-wrap {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.bitsflow-sim .bf-live-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #61d14e;
+	box-shadow: 0 0 6px rgba(97, 209, 78, 0.75);
+	flex-shrink: 0;
 }
 
 .bitsflow-sim .bf-title {
 	font-size: 13px;
 	font-weight: 700;
-	letter-spacing: 0.4px;
-	color: #f0c243;
+	letter-spacing: 0.3px;
+	color: #fed722;
 }
 
 .bitsflow-sim .bf-actions {
 	display: flex;
 	align-items: center;
-	gap: 4px;
-}
-
-.bitsflow-sim .bf-audio {
-	font-size: 13px;
-	padding: 2px 6px;
-	border-radius: 6px;
-	background: #23262d;
-	color: #6b7280;
-	transition: background 0.12s, color 0.12s;
-}
-
-.bitsflow-sim .bf-audio.--is-active {
-	background: #10b981;
-	color: #062118;
-	font-weight: 700;
+	gap: 5px;
 }
 
 .bitsflow-sim .bf-btn {
-	background: #23262d;
-	color: #e6e8ec;
-	border: 1px solid #353944;
+	background: #2d3143;
+	color: #cfd1dc;
+	border: 1px solid #454a64;
 	border-radius: 6px;
-	font-size: 11px;
-	font-weight: 600;
-	padding: 3px 7px;
+	font-size: 12px;
+	font-weight: 700;
+	width: 26px;
+	height: 24px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
 	cursor: pointer;
-	line-height: 1.2;
+	line-height: 1;
+	transition: background 0.12s, color 0.12s, border-color 0.12s;
 }
 
 .bitsflow-sim .bf-btn:hover {
-	background: #30343e;
+	background: #373b4f;
+	color: #ffffff;
 }
 
-.bitsflow-sim .bf-btn.--is-active,
-.bitsflow-sim .bf-btn:active {
-	background: #f0c243;
-	color: #141518;
-	border-color: #f0c243;
+.bitsflow-sim .bf-btn.bf-collapse:hover {
+	background: #fed722;
+	border-color: #fed722;
+	color: #262938;
 }
 
 .bitsflow-sim .bf-btn.bf-close:hover {
-	background: #dc2626;
-	border-color: #dc2626;
-	color: #fff;
+	background: #e03b3b;
+	border-color: #e03b3b;
+	color: #ffffff;
 }
 
 .bitsflow-sim .bf-board-wrap {
-	background: #0d0e11;
-	border-radius: 10px;
-	padding: 8px;
+	background: #181a24;
+	border: 1px solid #373b4f;
+	border-radius: 12px;
+	padding: 12px;
 	display: flex;
 	justify-content: center;
 	align-items: center;
+	box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .bitsflow-sim .bitsflow-svg {
 	width: 100%;
+	max-width: 256px;
 	height: auto;
 	display: block;
 }
@@ -104,7 +122,85 @@
 
 .bitsflow-sim #btn_a.--is-active,
 .bitsflow-sim #btn_b.--is-active {
-	filter: brightness(0.75) drop-shadow(0 0 3px #f0c243);
+	filter: brightness(0.75) drop-shadow(0 0 4px #fed722);
+}
+
+/* MakeCode-style control bar under the board */
+.bitsflow-sim .bf-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.bitsflow-sim .bf-tool-btn {
+	flex: 1;
+	height: 30px;
+	background: #2d3143;
+	color: #ecedf1;
+	border: 1px solid #454a64;
+	border-radius: 7px;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 0 8px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+
+.bitsflow-sim .bf-tool-btn:hover {
+	background: #373b4f;
+}
+
+.bitsflow-sim .bf-tool-btn.bf-play {
+	color: #61d14e;
+}
+
+.bitsflow-sim .bf-tool-btn.bf-play:hover {
+	background: #61d14e;
+	border-color: #61d14e;
+	color: #181a24;
+}
+
+.bitsflow-sim .bf-tool-btn.bf-stop {
+	color: #f46b6b;
+}
+
+.bitsflow-sim .bf-tool-btn.bf-stop:hover {
+	background: #e03b3b;
+	border-color: #e03b3b;
+	color: #ffffff;
+}
+
+.bitsflow-sim .bf-tool-btn.--is-active,
+.bitsflow-sim .bf-tool-btn:active {
+	background: #fed722;
+	color: #262938;
+	border-color: #fed722;
+}
+
+.bitsflow-sim .bf-audio {
+	height: 30px;
+	min-width: 30px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 13px;
+	padding: 0 7px;
+	border-radius: 7px;
+	background: #2d3143;
+	border: 1px solid #454a64;
+	color: #787e9c;
+	transition: background 0.12s, color 0.12s, border-color 0.12s;
+	box-sizing: border-box;
+}
+
+.bitsflow-sim .bf-audio.--is-active {
+	background: #10b981;
+	border-color: #10b981;
+	color: #062118;
+	font-weight: 700;
 }
 
 .bitsflow-sim .bf-vm-iframe {
@@ -117,75 +213,84 @@
 }
 
 .bitsflow-sim .bf-sensors {
-	margin-top: 8px;
-	background: #1b1d22;
-	border: 1px solid #2a2e36;
-	border-radius: 8px;
-	padding: 6px 8px;
+	background: #2d3143;
+	border: 1px solid #454a64;
+	border-radius: 10px;
+	padding: 8px 10px;
 	font-size: 11px;
 }
 
 .bitsflow-sim .bf-sensors summary {
 	cursor: pointer;
-	font-weight: 600;
-	color: #c7ccd6;
+	font-weight: 700;
+	font-size: 11px;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: #b0b3c5;
 	outline: none;
 }
 
 .bitsflow-sim .bf-sensor-grid {
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	margin-top: 7px;
+	gap: 7px;
+	margin-top: 9px;
 }
 
 .bitsflow-sim .bf-row {
 	display: grid;
-	grid-template-columns: 52px 1fr 44px;
+	grid-template-columns: 54px 1fr 46px;
 	align-items: center;
 	gap: 6px;
 }
 
 .bitsflow-sim .bf-row span {
-	color: #9ca3af;
+	color: #b0b3c5;
+	font-weight: 500;
 }
 
 .bitsflow-sim .bf-row input[type="range"] {
 	width: 100%;
 	margin: 0;
-	accent-color: #f0c243;
+	accent-color: #fed722;
 	cursor: pointer;
 }
 
 .bitsflow-sim .bf-row output {
 	text-align: right;
 	font-variant-numeric: tabular-nums;
-	color: #e6e8ec;
+	color: #ecedf1;
 	font-weight: 600;
 }
 
 .bitsflow-sim .bf-row-btn {
 	display: flex;
 	justify-content: flex-end;
-	margin-top: 2px;
+	margin-top: 3px;
 }
 
 .bitsflow-sim .bf-shake-btn {
-	background: #282c34;
-	color: #f0c243;
-	border: 1px solid #3f4552;
-	border-radius: 6px;
-	padding: 3px 10px;
+	width: 100%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	background: #373b4f;
+	color: #fed722;
+	border: 1px solid #545a7a;
+	border-radius: 7px;
+	padding: 5px 10px;
 	font-size: 11px;
-	font-weight: 600;
+	font-weight: 700;
 	cursor: pointer;
+	transition: background 0.12s, color 0.12s;
 }
 
 .bitsflow-sim .bf-shake-btn:hover {
-	background: #353a45;
+	background: #454a64;
 }
 
 .bitsflow-sim .bf-shake-btn:active {
-	background: #f0c243;
-	color: #141518;
+	background: #fed722;
+	color: #262938;
 }
